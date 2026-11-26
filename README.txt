@@ -118,7 +118,7 @@ needed:
 ---------------------------------------------------------------------
 
     Website : https://aymanfouda.com
-    Fiverr  : https://fiverr.com/ayman_fouda   (4.9 stars, 110+ reviews)
+    Fiverr  : https://fiverr.com/ayman_fouda   (4.9 stars, 120+ reviews)
     Email   : contact@aymanfouda.com
 
 This tool is free to use and share for personal and commercial
