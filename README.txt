@@ -24,9 +24,10 @@ or cancels orders. Run it with IB's "Read-Only API" setting enabled
 
   - An Interactive Brokers account (a free PAPER account is enough)
   - TWS or IB Gateway installed and running on this computer
-  - Python 3.9 or newer, then install two packages:
+  - Python 3.10 or newer, then install two packages (keep the version
+    number, version 3 of ib_async works differently):
 
-        pip install ib_async pandas
+        pip install ib_async==1.0.3 pandas
 
 
 ---------------------------------------------------------------------

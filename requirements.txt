@@ -1,2 +1,2 @@
-ib_async
+ib_async==1.0.3
 pandas

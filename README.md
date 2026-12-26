@@ -27,10 +27,11 @@ deduplicates/sorts the final CSV.
 - An Interactive Brokers account (a free **paper trading** account is enough)
 - [TWS](https://www.interactivebrokers.com/en/trading/tws.php) or IB Gateway
   installed and running on the same computer
-- Python 3.9+ with two packages:
+- Python 3.10 or newer with two packages (keep the version number,
+  version 3 of `ib_async` works differently):
 
 ```bash
-pip install ib_async pandas
+pip install ib_async==1.0.3 pandas
 ```
 
 ## ⚙️ One-time TWS / IB Gateway configuration (required)

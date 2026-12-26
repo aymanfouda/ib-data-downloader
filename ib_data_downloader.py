@@ -9,7 +9,7 @@ Requirements:
     - An Interactive Brokers account (paper account is enough)
     - TWS or IB Gateway running on this computer with API access enabled
       (see README for the exact configuration steps)
-    - pip install ib_async pandas
+    - pip install ib_async==1.0.3 pandas
 
 This tool only READS market data. It never places, modifies or cancels
 orders — you can (and should) run it with TWS "Read-Only API" enabled.
@@ -23,20 +23,28 @@ Need a custom trading bot, indicator or backtest?
 import asyncio
 import os
 import random
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 import pandas as pd
+
+# One asyncio loop for the whole app (ib_async is async under the hood).
+# It is created before ib_async is imported, because ib_async 1.0.3 cannot
+# be imported without a loop on Python 3.14 and newer.
+_loop = asyncio.new_event_loop()
+asyncio.set_event_loop(_loop)
+
 from ib_async import IB, Stock, Forex, Index, util
+
+# ib_async 3 returns another kind of table, so the download would fail.
+if hasattr(util, "pandasDf"):
+    raise SystemExit("This tool needs ib_async 1.0.3. Install it with:\n"
+                     "    pip install ib_async==1.0.3 pandas")
 
 TOOL_NAME = "IB Historical Data Downloader"
 BRAND = "Free tool by Ayman Fouda — aymanfouda.com"
-
-# One asyncio loop for the whole app (ib_async is async under the hood).
-_loop = asyncio.new_event_loop()
-asyncio.set_event_loop(_loop)
 
 # Intraday requests must stay small to avoid IB timeouts and pacing
 # violations (~5 days of 1-min bars per request). Daily bars can be
@@ -318,11 +326,17 @@ class IBDataDownloaderGUI:
         max_days = (INTRADAY_MAX_DAYS_PER_REQUEST if is_intraday(bar_size)
                     else DAILY_MAX_DAYS_PER_REQUEST)
 
+        # IB needs a time zone with every end time. Without one TWS uses the
+        # time zone of its login window, and bars get lost between two chunks.
         if end_date:
-            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(
-                hour=23, minute=59, second=59)
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+            details = await self.ib.reqContractDetailsAsync(contract)
+            zone = details[0].timeZoneId if details else ""
+            end_str = ("%s 23:59:59 %s"
+                       % (end_dt.strftime("%Y%m%d"), zone)).strip()
         else:
             end_dt = datetime.now()
+            end_str = ""            # empty = up to now
 
         self.log("Downloading %d day(s) of %s bars (%s, %s)…"
                  % (days, bar_size, what, "RTH" if use_rth else "ETH"))
@@ -333,7 +347,6 @@ class IBDataDownloaderGUI:
         total_chunks = (days + max_days - 1) // max_days
         while remaining > 0:
             chunk_days = min(remaining, max_days)
-            end_str = end_dt.strftime("%Y%m%d %H:%M:%S")
             if total_chunks > 1:
                 self.log("  Chunk %d/%d: %d day(s) ending %s"
                          % (chunk_num, total_chunks, chunk_days,
@@ -377,12 +390,12 @@ class IBDataDownloaderGUI:
             chunk_df = util.df(bars)
             all_dfs.append(chunk_df)
             self.log("    Got %d bars" % len(chunk_df))
-            earliest = pd.to_datetime(chunk_df["date"].min())
-            if hasattr(earliest, "tz_localize") and earliest.tzinfo:
-                earliest = earliest.tz_localize(None)
-            end_dt = (earliest.to_pydatetime()
-                      - timedelta(days=1)).replace(hour=23, minute=59,
-                                                   second=59)
+            # The next chunk ends where this one starts, sent in UTC. A forex day
+            # starts in the evening, so going back to midnight would leave out
+            # bars.
+            end_dt = pd.to_datetime(chunk_df["date"].min())
+            utc = end_dt.tz_convert("UTC") if end_dt.tzinfo else end_dt
+            end_str = utc.strftime("%Y%m%d-%H:%M:%S")
             remaining -= chunk_days
             chunk_num += 1
             if remaining > 0:
@@ -401,7 +414,12 @@ class IBDataDownloaderGUI:
 
         out_dir = self.save_dir.get()
         os.makedirs(out_dir, exist_ok=True)
-        fname = "%s_%s_%s.csv" % (contract.symbol,
+        # The IB symbol of a forex pair is only its first currency, so USDJPY and
+        # USDCAD would overwrite each other.
+        symbol = contract.symbol
+        if contract.secType == "CASH":
+            symbol += contract.currency
+        fname = "%s_%s_%s.csv" % (symbol,
                                   bar_size.replace(" ", ""),
                                   "RTH" if use_rth else "ETH")
         path = os.path.join(out_dir, fname)
